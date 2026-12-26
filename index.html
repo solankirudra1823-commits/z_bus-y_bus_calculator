@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Power System Zbus & Ybus Calculator</title>
+    <!-- Load Math.js for Complex Numbers & Matrix Math -->
+    <script src="https://cloudflare.com"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f6f9; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 950px; margin: auto; background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #1e3a8a; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; }
+        .tab-btn { padding: 10px 20px; border: none; background: #e5e7eb; cursor: pointer; font-weight: bold; border-radius: 6px; font-size: 15px; }
+        .tab-btn.active { background: #1e3a8a; color: white; }
+        .section { display: none; }
+        .section.active { display: block; }
+        .form-row { display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 15px; align-items: center; }
+        label { font-weight: 600; font-size: 14px; }
+        input, select { padding: 8px; border: 1px solid #ccc; border-radius: 5px; font-size: 14px; }
+        button.action-btn { background: #2563eb; color: white; border: none; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button.action-btn:hover { background: #1d4ed8; }
+        button.danger-btn { background: #dc2626; }
+        button.danger-btn:hover { background: #b91c1c; }
+        table { border-collapse: collapse; margin: 15px 0; width: 100%; max-width: 100%; overflow-x: auto; display: block; }
+        th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: center; font-family: monospace; font-size: 14px; }
+        th { background: #f1f5f9; color: #1e3a8a; }
+        .log-box { background: #f8fafc; border-left: 4px solid #2563eb; padding: 12px; margin-top: 15px; border-radius: 4px; }
+        .step-title { font-weight: bold; color: #1e3a8a; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>⚡ Power System Z<sub>bus</sub> & Y<sub>bus</sub> Calculator</h1>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('zbus')">1. Step-by-Step Z<sub>bus</sub> Formation</button>
+        <button class="tab-btn" onclick="switchTab('ybus')">2. Y<sub>bus</sub> (Singular Transformation)</button>
+    </div>
+
+    <!-- ==================== ZBUS SECTION ==================== -->
+    <div id="zbus" class="section active">
+        <div class="form-row">
+            <label>Input Format:</label>
+            <select id="zbus-val-type">
+                <option value="1">Impedance (zb)</option>
+                <option value="2">Admittance (yb)</option>
+            </select>
+            <button class="action-btn danger-btn" onclick="resetZbus()">Reset Network</button>
+        </div>
+
+        <div class="form-row" style="background:#f1f5f9; padding:15px; border-radius:8px;">
+            <div>
+                <label>Modification Type:</label><br>
+                <select id="zbus-type" onchange="updateZbusInputs()">
+                    <option value="1">Type 1: Reference (0) to New Bus k</option>
+                    <option value="2">Type 2: Existing Bus p to New Bus k</option>
+                    <option value="3">Type 3: Existing Bus p to Reference (0)</option>
+                    <option value="4">Type 4: Existing Bus p to Existing Bus q</option>
+                </select>
+            </div>
+            <div id="wrap-p" style="display:none;">
+                <label>Existing Bus p:</label><br>
+                <input type="number" id="zbus-p" placeholder="e.g. 1" style="width:90px;">
+            </div>
+            <div id="wrap-q" style="display:none;">
+                <label>Existing Bus q:</label><br>
+                <input type="number" id="zbus-q" placeholder="e.g. 2" style="width:90px;">
+            </div>
+            <div id="wrap-k">
+                <label>New Bus k:</label><br>
+                <input type="number" id="zbus-k" placeholder="e.g. 1" style="width:90px;">
+            </div>
+            <div>
+                <label>Value (e.g. 0.2i or 0.1+0.2i):</label><br>
+                <input type="text" id="zbus-val" placeholder="e.g. 0.2i" style="width:140px;">
+            </div>
+            <div style="align-self:flex-end;">
+                <button class="action-btn" onclick="addZbusStep()">Add Branch</button>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <button class="action-btn" onclick="sortZbus()">Sort Buses Ascending</button>
+            <input type="text" id="zbus-custom-order" placeholder="Custom order e.g. 1, 3, 2" style="width:180px;">
+            <button class="action-btn" onclick="customOrderZbus()">Apply Custom Order</button>
+        </div>
+
+        <div id="zbus-output"></div>
+    </div>
+
+    <!-- ==================== YBUS SECTION ==================== -->
+    <div id="ybus" class="section">
+        <div class="form-row">
+            <label>Reference Bus:</label>
+            <input type="number" id="ybus-ref" value="0" style="width:70px;">
+            <label>Input Format:</label>
+            <select id="ybus-val-type">
+                <option value="1">Impedance (z)</option>
+                <option value="2">Admittance (y)</option>
+            </select>
+            <button class="action-btn" onclick="addYbusBranchRow()">+ Add Branch</button>
+            <button class="action-btn" onclick="addMutualRow()">+ Add Mutual Coupling</button>
+        </div>
+
+        <h3>Branch Data</h3>
+        <table id="branch-table">
+            <thead>
+                <tr><th>Element #</th><th>From Bus (+1)</th><th>To Bus (-1)</th><th>Self Value (e.g. 0.2i)</th><th>Action</th></tr>
+            </thead>
+            <tbody id="branch-body"></tbody>
+        </table>
+
+        <div id="mutual-container" style="display:none;">
+            <h3>Mutual Coupling</h3>
+            <table id="mutual-table">
+                <thead>
+                    <tr><th>Element 1</th><th>Element 2</th><th>Mutual Value</th><th>Action</th></tr>
+                </thead>
+                <tbody id="mutual-body"></tbody>
+            </table>
+        </div>
+
+        <div class="form-row">
+            <label>Bus Ordering:</label>
+            <select id="ybus-order-mode" onchange="toggleYbusCustomOrder()">
+                <option value="discovery">Discovery Order</option>
+                <option value="ascending">Ascending Order</option>
+                <option value="custom">Custom Order</option>
+            </select>
+            <input type="text" id="ybus-custom-order" placeholder="e.g. 1, 2, 3" style="display:none; width:150px;">
+            <button class="action-btn" onclick="calculateYbus()">Calculate Y<sub>bus</sub> & Z<sub>bus</sub></button>
+        </div>
+
+        <div id="ybus-output"></div>
+    </div>
+</div>
+
+<script>
+// --- TAB NAVIGATION ---
+function switchTab(tabId) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    event.target.classList.add('active');
+}
+
+// --- COMPLEX NUMBER FORMATTER ---
+function formatComplex(val) {
+    let c = math.complex(val);
+    let re = Math.abs(c.re) < 1e-10 ? 0 : Number(c.re.toFixed(4));
+    let im = Math.abs(c.im) < 1e-10 ? 0 : Number(c.im.toFixed(4));
+    if (im === 0) return `${re}`;
+    if (re === 0) return `${im}i`;
+    return `${re} ${im >= 0 ? '+' : '-'} ${Math.abs(im)}i`;
+}
+
+function renderMatrixHTML(matrix, rowLabels, colLabels) {
+    let html = '<table><thead><tr><th></th>';
+    colLabels.forEach(c => html += `<th>${c}</th>`);
+    html += '</tr></thead><tbody>';
+    for (let i = 0; i < matrix.length; i++) {
+        html += `<tr><th>${rowLabels[i]}</th>`;
+        for (let j = 0; j < matrix[i].length; j++) {
+            html += `<td>${formatComplex(matrix[i][j])}</td>`;
+        }
+        html += '</tr>';
+    }
+    html += '</tbody></table>';
+    return html;
+}
+
+// ==================== ZBUS LOGIC ====================
+let Zbus = [];
+let zBusOrder = [];
+let zStep = 0;
+
+function updateZbusInputs() {
+    let type = document.getElementById('zbus-type').value;
+    document.getElementById('wrap-p').style.display = (type === '2' || type === '3' || type === '4') ? 'block' : 'none';
+    document.getElementById('wrap-q').style.display = (type === '4') ? 'block' : 'none';
+    document.getElementById('wrap-k').style.display = (type === '1' || type === '2') ? 'block' : 'none';
+}
+
+function resetZbus() {
+    Zbus = []; zBusOrder = []; zStep = 0;
+    document.getElementById('zbus-output').innerHTML = '<p>Network reset. Add a Type 1 branch to begin.</p>';
+}
+
+function parseImpedance(str, valType) {
+    let val = math.complex(str);
+    if (valType === '2') {
+        if (math.abs(val) === 0) throw new Error("Admittance cannot be zero.");
+        return math.divide(1, val);
+    }
+    return val;
+}
+
+function addZbusStep() {
+    try {
+        let type = document.getElementById('zbus-type').value;
+        let valType = document.getElementById('zbus-val-type').value;
+        let zb = parseImpedance(document.getElementById('zbus-val').value, valType);
+        let p = parseInt(document.getElementById('zbus-p').value);
+        let q = parseInt(document.getElementById('zbus-q').value);
+        let k = parseInt(document.getElementById('zbus-k').value);
+        let msg = "";
+
+        if (type === '1') {
+            if (!k || k <= 0 || zBusOrder.includes(k)) throw new Error("Enter a valid, new positive integer for Bus k.");
+            zBusOrder.push(k);
+            let m = zBusOrder.length;
